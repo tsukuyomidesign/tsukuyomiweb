@@ -4,20 +4,21 @@ const FRAG = `precision highp float;
 uniform vec2 res, center, mouse; uniform float t, zoom;
 float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
 float map(vec3 p){
-  float d=length(p)-.9+.11*sin(3.*p.x+t)*sin(3.*p.y+t*1.3)*sin(3.*p.z+t*.7);
+  float d=length(p)-.95+.08*sin(3.*p.x+t)*sin(3.*p.y+t*1.3)*sin(3.*p.z+t*.7);
   for(int i=0;i<5;i++){float f=float(i);
-    vec3 c=vec3(sin(t*.41+f*2.4)*1.8,cos(t*.53+f*1.7)*1.2,sin(t*.37+f*3.1)*.6);
-    d=smin(d,length(p-c)-(.27+.09*sin(f*5.)),.6);}
+    vec3 c=vec3(sin(t*.41+f*2.4)*1.55,cos(t*.53+f*1.7)*1.05,sin(t*.37+f*3.1)*.5);
+    d=smin(d,length(p-c)-(.36+.12*sin(f*5.)),.95);}
   return smin(d,length(p-vec3(mouse,.6))-.28,.7);
 }
 vec3 env(vec3 r){
-  float y=r.y+.12*sin(r.x*4.+t*.3);
-  vec3 c=mix(vec3(.015,.016,.022),vec3(.3,.32,.37),smoothstep(-.1,.8,r.y));
-  c+=vec3(.95,.97,1.)*(1.-smoothstep(.04,.13,abs(y-.42)));
-  c+=vec3(.5,.54,.64)*(1.-smoothstep(0.,.07,abs(y+.3)));
-  c+=vec3(.7,.75,.86)*pow(max(dot(r,normalize(vec3(-.9,.1,.4))),0.),14.);
-  c+=vec3(1.)*pow(max(dot(r,normalize(vec3(.7,.6,.4))),0.),50.);
-  return c;
+  float y=r.y+.07*sin(r.x*3.+t*.25), az=atan(r.x,r.z);
+  float sky=mix(1.,.3,smoothstep(.02,.45,y))+smoothstep(.55,.62,y)*.75;
+  float ground=mix(.015,.46,smoothstep(.05,.45,-y))*mix(1.,.3,smoothstep(.6,.95,-y))+.8*(1.-smoothstep(.035,.09,abs(y+.52-.08*sin(az*2.))));
+  float v=mix(ground,sky,smoothstep(-.012,.012,y));
+  v+=1.1*(1.-smoothstep(.09,.13,abs(az-1.25)))*step(abs(y),.75);
+  v+=.7*(1.-smoothstep(.04,.07,abs(az+1.9)))*step(abs(y),.6);
+  v*=1.-.8*(1.-smoothstep(.1,.3,abs(az+.75)))*step(-.3,y);
+  return vec3(v)*vec3(.975,.985,1.);
 }
 void main(){
   vec2 uv=(gl_FragCoord.xy-center*res)/min(res.x,res.y)*zoom;
@@ -29,8 +30,14 @@ void main(){
     if(d<.004){
       vec2 e=vec2(1,-1)*.004;
       vec3 n=normalize(e.xyy*map(p+e.xyy)+e.yyx*map(p+e.yyx)+e.yxy*map(p+e.yxy)+e.xxx*map(p+e.xxx));
-      float fr=pow(1.-max(dot(-rd,n),0.),3.);
-      gl_FragColor=vec4(env(reflect(rd,n))+fr*vec3(.35,.38,.48),1.); return;
+      vec3 q=reflect(rd,n), col=env(q);
+      float k=.06; bool hit=false;
+      for(int j=0;j<20;j++){float h=map(p+q*k); if(h<.003){hit=true;break;} k+=max(h,.03); if(k>3.) break;}
+      if(hit){vec3 o=p+q*k;
+        vec3 m=normalize(e.xyy*map(o+e.xyy)+e.yyx*map(o+e.yyx)+e.yxy*map(o+e.yxy)+e.xxx*map(o+e.xxx));
+        col=env(reflect(q,m))*.8;}
+      col=mix(col,vec3(1.),pow(1.-max(dot(-rd,n),0.),5.)*.6);
+      gl_FragColor=vec4(smoothstep(-.05,1.08,col),1.); return;
     }
     s+=d*.8; if(s>8.) break;
   }
@@ -61,7 +68,7 @@ document.querySelectorAll('.liq').forEach((canvas) => {
   const draw = (now) => {
     frame = 0;
     const box = canvas.getBoundingClientRect();
-    const scale = box.width > 700 ? 0.7 : 1;
+    const scale = box.width > 700 ? 0.85 : 1;
     const w = Math.round(box.width * scale), h = Math.round(box.height * scale);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
     const narrow = box.width < 1000 && canvas.dataset.x !== '.5';
@@ -72,7 +79,7 @@ document.querySelectorAll('.liq').forEach((canvas) => {
     gl.uniform2f(center, narrow ? 0.5 : +canvas.dataset.x, narrow ? 0.2 : +canvas.dataset.y);
     gl.uniform2f(mouse, mx, my);
     gl.uniform1f(time, calm ? 4 : now * 0.001);
-    gl.uniform1f(zoom, box.width < 700 ? 1.45 : 1.05);
+    gl.uniform1f(zoom, box.width < 700 ? 1.55 : 1.25);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (visible && !calm) frame = requestAnimationFrame(draw);
   };
